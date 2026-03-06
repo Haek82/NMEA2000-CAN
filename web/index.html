@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>NMEA2000 WiFi Gateway</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0f172a;color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;min-height:100vh}
+.header{background:linear-gradient(135deg,#1e3a5f 0%,#0f172a 100%);padding:16px 20px;border-bottom:1px solid #1e293b;display:flex;justify-content:space-between;align-items:center}
+.header h1{font-size:18px;font-weight:700}
+.header .sub{font-size:11px;color:#64748b;margin-top:2px}
+.status-dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.status-dot.green{background:#22c55e;box-shadow:0 0 8px #22c55e88}
+.status-dot.red{background:#ef4444;box-shadow:0 0 8px #ef444488}
+.alarm-banner{background:linear-gradient(90deg,#ef444440,#ef444420);border-bottom:1px solid #ef4444;padding:8px 20px;display:flex;align-items:center;gap:10px;display:none}
+.alarm-banner.show{display:flex}
+.alarm-banner span.text{font-weight:700;color:#ef4444;font-size:14px}
+.tabs{display:flex;gap:2px;padding:8px 12px;overflow-x:auto;border-bottom:1px solid #1e293b}
+.tabs button{padding:8px 14px;border-radius:8px;border:none;cursor:pointer;background:transparent;color:#94a3b8;font-size:13px;font-weight:600;white-space:nowrap}
+.tabs button.active{background:#3b82f6;color:#fff}
+.content{padding:16px 12px;max-width:960px;margin:0 auto}
+.tab-panel{display:none}
+.tab-panel.active{display:block}
+.card{background:#1e293b;border-radius:12px;padding:14px 16px;margin-bottom:10px}
+.card-label{color:#94a3b8;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:1px}
+.grid{display:grid;gap:10px}
+.grid-2{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+.gauge{background:#1e293b;border-radius:12px;padding:14px 16px}
+.gauge .label{color:#94a3b8;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:1px;display:flex;justify-content:space-between}
+.gauge .value{font-size:28px;font-weight:700;color:#f1f5f9;font-family:monospace}
+.gauge .bar{background:#0f172a;border-radius:4px;height:6px;overflow:hidden;margin-top:4px}
+.gauge .bar-fill{height:100%;border-radius:4px;transition:width 0.5s}
+.stat-card{background:#1e293b;border-radius:12px;padding:14px 16px;border-left:3px solid #3b82f6}
+.stat-card .label{color:#94a3b8;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:1px}
+.stat-card .value{font-size:22px;font-weight:700;color:#f1f5f9;margin-top:4px;font-family:monospace}
+.stat-card .sub{color:#64748b;font-size:11px;margin-top:2px}
+.mono{font-family:monospace}
+/* AIS */
+.ais-toolbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.ais-sort-btn{padding:4px 10px;border-radius:6px;border:none;cursor:pointer;font-size:11px;font-weight:600;background:#1e293b;color:#94a3b8}
+.ais-sort-btn.active{background:#3b82f6;color:#fff}
+.ais-card{border-radius:12px;overflow:hidden;margin-bottom:8px;border:1px solid transparent}
+.ais-main{padding:14px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+.ais-detail{border-top:1px solid rgba(255,255,255,0.05);background:rgba(15,23,42,0.27);padding:14px;display:none}
+.ais-detail.show{display:block}
+.ais-detail .grid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.ais-detail .box{background:#1e293b;border-radius:8px;padding:10px}
+.ais-detail .box-label{font-size:10px;color:#64748b;font-weight:600;text-transform:uppercase;margin-bottom:4px}
+.badge{padding:1px 8px;border-radius:4px;font-size:10px;font-weight:700;display:inline-block}
+.threat-badge{color:#fff}
+/* PGN */
+.pgn-controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.pgn-controls input,.pgn-controls select{background:#1e293b;border:1px solid #334155;border-radius:8px;padding:6px 12px;color:#f1f5f9;font-size:13px;outline:none}
+.pgn-controls button{background:#1e293b;border:1px solid #334155;border-radius:8px;padding:6px 12px;color:#f1f5f9;font-size:12px;cursor:pointer}
+.pgn-controls button.active{background:#3b82f6;border-color:#3b82f6}
+.pgn-table{background:#020617;border-radius:12px;border:1px solid #1e293b;max-height:400px;overflow-y:auto;font-size:12px;font-family:monospace}
+.pgn-header{display:grid;grid-template-columns:90px 65px 30px 30px 40px 1fr;gap:8px;padding:8px 12px;background:#0f172a;border-bottom:1px solid #1e293b;position:sticky;top:0;z-index:1;color:#64748b;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:1px}
+.pgn-row{display:grid;grid-template-columns:90px 65px 30px 30px 40px 1fr;gap:8px;padding:4px 12px;border-bottom:1px solid rgba(30,41,59,0.07)}
+.pgn-decoded{padding:2px 12px 6px 90px;font-size:11px;opacity:0.8}
+/* NMEA log */
+.nmea-log{background:#020617;border-radius:12px;padding:14px;font-family:monospace;font-size:11px;line-height:1.7;max-height:420px;overflow-y:auto;border:1px solid #1e293b}
+/* SD files */
+.sd-file{background:#1e293b;border-radius:12px;padding:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.sd-file.active-log{border-left:3px solid #22c55e}
+.sd-file .name{font-weight:700;font-size:14px;font-family:monospace}
+/* Network info */
+.net-grid{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:13px}
+.net-grid .k{color:#64748b}
+.net-grid .v{font-family:monospace;color:#f1f5f9}
+.badge-count{padding:2px 10px;border-radius:12px;font-size:11px;font-weight:700;display:inline-block}
+.ws-indicator{display:inline-flex;align-items:center;gap:4px;font-size:12px}
+button:active{opacity:0.8}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.7}}
+</style>
+</head>
+<body>
+
+<!-- Alarm banner -->
+<div class="alarm-banner" id="alarmBanner">
+  <span style="font-size:20px">&#x1F534;</span>
+  <span class="text" id="alarmText"></span>
+</div>
+
+<!-- Header -->
+<div class="header">
+  <div>
+    <h1>&#x26F5; NMEA2000 WiFi Gateway</h1>
+    <div class="sub">T-CAN485 &bull; 192.168.4.1 &bull; Up <span id="uptime">--</span></div>
+  </div>
+  <div style="display:flex;align-items:center;gap:12px">
+    <span id="dangerBadge" class="badge-count" style="background:#ef4444;color:#fff;display:none"></span>
+    <span id="warnBadge" class="badge-count" style="background:#f59e0b;color:#000;display:none"></span>
+    <span class="status-dot" id="wsDot"></span>
+    <span class="ws-indicator" id="wsStatus">Connecting...</span>
+  </div>
+</div>
+
+<!-- Tabs -->
+<div class="tabs" id="tabBar">
+  <button data-tab="instruments" class="active">&#x1F9ED; Instruments</button>
+  <button data-tab="ais">&#x1F6A2; AIS</button>
+  <button data-tab="engine">&#x2699;&#xFE0F; Engine</button>
+  <button data-tab="pgn">&#x1F4E6; Raw PGN</button>
+  <button data-tab="log">&#x1F4CB; NMEA 0183</button>
+  <button data-tab="sd">&#x1F4BE; SD Log</button>
+  <button data-tab="status">&#x1F4E1; System</button>
+</div>
+
+<div class="content">
+
+<!-- INSTRUMENTS -->
+<div class="tab-panel active" id="tab-instruments">
+  <div class="card" style="margin-bottom:16px">
+    <div class="card-label" style="margin-bottom:10px">&#x1F4CD; GPS Position</div>
+    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">
+      <div>
+        <div class="mono" style="font-size:22px;font-weight:700" id="gpsLat">--</div>
+        <div class="mono" style="font-size:22px;font-weight:700" id="gpsLon">--</div>
+      </div>
+      <div style="display:flex;gap:16px;align-items:center">
+        <div style="text-align:center"><div style="font-size:11px;color:#64748b">Fix</div><div id="gpsFix" style="font-size:14px;font-weight:600;color:#22c55e">--</div></div>
+        <div style="text-align:center"><div style="font-size:11px;color:#64748b">Sats</div><div id="gpsSats" style="font-size:14px;font-weight:600">--</div></div>
+        <div style="text-align:center"><div style="font-size:11px;color:#64748b">HDOP</div><div id="gpsHdop" style="font-size:14px;font-weight:600">--</div></div>
+      </div>
+    </div>
+  </div>
+  <div class="grid grid-2" id="navGauges"></div>
+  <div class="grid grid-2" id="envGauges" style="margin-top:10px"></div>
+</div>
+
+<!-- AIS -->
+<div class="tab-panel" id="tab-ais">
+  <div class="ais-toolbar">
+    <div style="display:flex;align-items:center;gap:12px">
+      <span style="color:#94a3b8;font-size:12px"><span id="aisCount">0</span> targets tracked</span>
+      <div id="aisThreatBadges" style="display:flex;gap:4px"></div>
+    </div>
+    <div style="display:flex;gap:6px;align-items:center">
+      <span style="color:#64748b;font-size:11px">Sort:</span>
+      <button class="ais-sort-btn active" data-sort="threat">Threat</button>
+      <button class="ais-sort-btn" data-sort="dist">Distance</button>
+      <button class="ais-sort-btn" data-sort="cpa">CPA</button>
+      <button class="ais-sort-btn" data-sort="name">Name</button>
+    </div>
+  </div>
+  <div id="aisList"></div>
+  <div style="color:#475569;font-size:11px;font-style:italic;text-align:center;padding:8px;margin-top:8px">
+    &#x26A0; CPA/TCPA is an aid to navigation only. Assumes constant course and speed. Always maintain proper lookout per COLREGS.
+  </div>
+</div>
+
+<!-- ENGINE -->
+<div class="tab-panel" id="tab-engine">
+  <div id="enginePanel"><div style="color:#64748b;text-align:center;padding:40px">No engine data received yet</div></div>
+</div>
+
+<!-- RAW PGN -->
+<div class="tab-panel" id="tab-pgn">
+  <div class="pgn-controls">
+    <input id="pgnSearch" placeholder="Filter PGN# or name..." style="width:180px">
+    <select id="pgnFilter">
+      <option value="all">All</option><option value="gps">GPS</option><option value="nav">Nav</option>
+      <option value="depth">Depth</option><option value="wind">Wind</option><option value="engine">Engine</option>
+      <option value="ais">AIS</option><option value="sys">System</option>
+    </select>
+    <button id="pgnPauseBtn">&#x23F8; Pause</button>
+    <div style="flex:1"></div>
+    <span style="color:#64748b;font-size:11px"><span id="pgnMsgCount">0</span> msgs</span>
+  </div>
+  <div class="pgn-table" id="pgnTable">
+    <div class="pgn-header"><span>Time</span><span>PGN</span><span>Src</span><span>Pri</span><span>Len</span><span>Data</span></div>
+    <div id="pgnRows"></div>
+  </div>
+</div>
+
+<!-- NMEA 0183 -->
+<div class="tab-panel" id="tab-log">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+    <span style="color:#94a3b8;font-size:12px">Live NMEA 0183 output (TCP/UDP :10110)</span>
+    <div style="display:flex;align-items:center;gap:6px"><div class="status-dot green"></div><span style="color:#22c55e;font-size:11px">Streaming</span></div>
+  </div>
+  <div class="nmea-log" id="nmeaLog"></div>
+</div>
+
+<!-- SD LOG -->
+<div class="tab-panel" id="tab-sd">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+    <div>
+      <div class="card-label">&#x1F4BE; SD Card Log Files</div>
+      <div style="color:#64748b;font-size:11px;margin-top:2px">Actisense RAW &bull; CANboat / SignalK compatible</div>
+    </div>
+    <div id="sdStatus" style="font-size:14px;font-weight:700;color:#22c55e">Checking...</div>
+  </div>
+  <div id="sdFileList"></div>
+</div>
+
+<!-- SYSTEM -->
+<div class="tab-panel" id="tab-status">
+  <div class="grid grid-2" id="statusCards" style="margin-bottom:16px"></div>
+  <div class="card">
+    <div class="card-label" style="margin-bottom:12px">&#x1F4E1; Network</div>
+    <div class="net-grid">
+      <span class="k">SSID</span><span class="v">Boat_Gateway</span>
+      <span class="k">AP IP</span><span class="v">192.168.4.1</span>
+      <span class="k">TCP</span><span class="v">10110</span>
+      <span class="k">Web</span><span class="v">80</span>
+      <span class="k">CAN</span><span class="v" style="color:#22c55e">&#x25CF; 250 kbit/s</span>
+      <span class="k">Board</span><span class="v">LILYGO T-CAN485</span>
+      <span class="k">FW</span><span class="v">v1.0.0</span>
+    </div>
+  </div>
+</div>
+
+</div><!-- .content -->
+
+<script>
+// ===== State =====
+let navData = {}, aisTargets = [], statusData = {};
+let pgnLog = [], pgnPaused = false, nmeaLog = [];
+let currentTab = 'instruments', aisSort = 'threat', aisExpanded = null;
+
+// ===== PGN info =====
+const pgnInfo = {
+  129025:{name:"Position Rapid",cat:"gps"},129029:{name:"GNSS Position",cat:"gps"},
+  129026:{name:"COG/SOG Rapid",cat:"nav"},127250:{name:"Heading",cat:"nav"},
+  128267:{name:"Water Depth",cat:"depth"},128259:{name:"Boat Speed",cat:"nav"},
+  130306:{name:"Wind Data",cat:"wind"},130310:{name:"Env Parameters",cat:"env"},
+  127488:{name:"Engine Rapid",cat:"engine"},127489:{name:"Engine Dynamic",cat:"engine"},
+  129038:{name:"AIS Class A",cat:"ais"},129039:{name:"AIS Class B",cat:"ais"},
+  126992:{name:"System Time",cat:"sys"},127508:{name:"Battery Status",cat:"engine"}
+};
+const catColors = {gps:"#22c55e",nav:"#3b82f6",depth:"#06b6d4",wind:"#a78bfa",env:"#38bdf8",engine:"#fb923c",ais:"#f59e0b",sys:"#64748b"};
+
+// ===== CPA/TCPA =====
+function calcCPATCPA(ownLat,ownLon,ownCog,ownSog,tgtLat,tgtLon,tgtCog,tgtSog){
+  const toRad=d=>d*Math.PI/180;
+  const dLat=(tgtLat-ownLat)*60;
+  const dLon=(tgtLon-ownLon)*60*Math.cos(toRad((ownLat+tgtLat)/2));
+  const dist=Math.sqrt(dLat*dLat+dLon*dLon);
+  const bearing=(Math.atan2(dLon,dLat)*180/Math.PI+360)%360;
+  const ownVx=ownSog*Math.sin(toRad(ownCog)),ownVy=ownSog*Math.cos(toRad(ownCog));
+  const tgtVx=tgtSog*Math.sin(toRad(tgtCog)),tgtVy=tgtSog*Math.cos(toRad(tgtCog));
+  const relVx=tgtVx-ownVx,relVy=tgtVy-ownVy;
+  const relSpeed=Math.sqrt(relVx*relVx+relVy*relVy);
+  const relV2=relVx*relVx+relVy*relVy;
+  let tcpa,cpa;
+  if(relV2<0.0001){tcpa=0;cpa=dist;}
+  else{tcpa=-(dLon*relVx+dLat*relVy)/relV2;const cpx=dLon+relVx*tcpa;const cpy=dLat+relVy*tcpa;cpa=Math.sqrt(cpx*cpx+cpy*cpy);}
+  const tcpaMin=tcpa*60;
+  const relBearing=((bearing-ownCog)+360)%360;
+  const aspectAngle=((bearing+180-tgtCog)+360)%360;
+  const aspect=aspectAngle<=180?"Port":"Starboard";
+  return {dist,bearing,relBearing,cpa,tcpa:tcpaMin,aspect,aspectAngle,relSpeed};
+}
+
+function getThreat(cpa,tcpa){
+  if(tcpa<0)return{level:"past",color:"#64748b",label:"Diverging",bg:"#64748b15"};
+  if(cpa<0.5&&tcpa<10)return{level:"danger",color:"#ef4444",label:"DANGER",bg:"#ef444420"};
+  if(cpa<1.0&&tcpa<20)return{level:"warning",color:"#f59e0b",label:"Warning",bg:"#f59e0b15"};
+  if(cpa<2.0&&tcpa<30)return{level:"caution",color:"#eab308",label:"Caution",bg:"#eab30810"};
+  return{level:"safe",color:"#22c55e",label:"Safe",bg:"#22c55e10"};
+}
+
+// ===== Formatters =====
+function fmtLat(v){const d=Math.floor(Math.abs(v));const m=(Math.abs(v)-d)*60;return d+"°"+m.toFixed(4)+"'"+(v>=0?"N":"S");}
+function fmtLon(v){const d=Math.floor(Math.abs(v));const m=(Math.abs(v)-d)*60;return d+"°"+m.toFixed(4)+"'"+(v>=0?"E":"W");}
+
+function gauge(id,label,value,unit,min,max,color,icon){
+  const pct=Math.min(100,Math.max(0,((value-min)/(max-min))*100));
+  return `<div class="gauge"><div class="label"><span>${icon} ${label}</span><span style="font-size:11px">${unit}</span></div>
+    <div class="value">${typeof value==='number'?value.toFixed(1):value}</div>
+    <div class="bar"><div class="bar-fill" style="width:${pct}%;background:${color}"></div></div></div>`;
+}
+
+function statCard(label,value,sub,color){
+  return `<div class="stat-card" style="border-left-color:${color||'#3b82f6'}">
+    <div class="label">${label}</div><div class="value">${value}</div>
+    ${sub?'<div class="sub">'+sub+'</div>':''}</div>`;
+}
+
+// ===== Tab switching =====
+document.getElementById('tabBar').addEventListener('click',function(e){
+  if(e.target.tagName!=='BUTTON')return;
+  currentTab=e.target.dataset.tab;
+  document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('active',b.dataset.tab===currentTab));
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.toggle('active',p.id==='tab-'+currentTab));
+  if(currentTab==='sd')fetchSdFiles();
+});
+
+// AIS sort buttons
+document.querySelector('.ais-toolbar').addEventListener('click',function(e){
+  if(!e.target.classList.contains('ais-sort-btn'))return;
+  aisSort=e.target.dataset.sort;
+  document.querySelectorAll('.ais-sort-btn').forEach(b=>b.classList.toggle('active',b.dataset.sort===aisSort));
+  renderAis();
+});
+
+// PGN pause
+document.getElementById('pgnPauseBtn').addEventListener('click',function(){
+  pgnPaused=!pgnPaused;
+  this.textContent=pgnPaused?'▶ Resume':'⏸ Pause';
+  this.classList.toggle('active',pgnPaused);
+});
+
+// ===== Render functions =====
+function renderInstruments(){
+  const d=navData;
+  if(!d.lat)return;
+  document.getElementById('gpsLat').textContent=fmtLat(parseFloat(d.lat));
+  document.getElementById('gpsLon').textContent=fmtLon(parseFloat(d.lon));
+  document.getElementById('gpsFix').textContent=d.fix>0?['None','GPS','DGPS','PPS'][d.fix]||'Fix':'No Fix';
+  document.getElementById('gpsFix').style.color=d.fix>0?'#22c55e':'#ef4444';
+  document.getElementById('gpsSats').textContent=d.sats||'--';
+  document.getElementById('gpsHdop').textContent=d.hdop||'--';
+
+  document.getElementById('navGauges').innerHTML=[
+    gauge('cog','COG',parseFloat(d.cog)||0,'°T',0,360,'#f59e0b','&#x1F9ED;'),
+    gauge('sog','SOG',parseFloat(d.sog)||0,'kn',0,20,'#3b82f6','&#x1F4A8;'),
+    gauge('stw','STW',parseFloat(d.stw)||0,'kn',0,20,'#06b6d4','&#x1F30A;'),
+    gauge('hdg','HDG',parseFloat(d.hdg)||0,'°'+(d.hdgTrue?'T':'M'),0,360,'#8b5cf6','&#x1F504;'),
+  ].join('');
+
+  document.getElementById('envGauges').innerHTML=[
+    gauge('depth','Depth',parseFloat(d.depth)||0,'m',0,100,'#ef4444','&#x2693;'),
+    gauge('awa','AWA',parseFloat(d.awa)||0,'°',0,180,'#10b981','&#x1F390;'),
+    gauge('aws','AWS',parseFloat(d.aws)||0,'kn',0,50,'#10b981','&#x1F4A8;'),
+    gauge('wtemp','Water',parseFloat(d.wTemp)||0,'°C',0,30,'#06b6d4','&#x1F321;'),
+  ].join('');
+}
+
+function renderAis(){
+  const ownLat=parseFloat(navData.lat)||0, ownLon=parseFloat(navData.lon)||0;
+  const ownCog=parseFloat(navData.cog)||0, ownSog=parseFloat(navData.sog)||0;
+
+  let processed=aisTargets.map(a=>{
+    const calc=calcCPATCPA(ownLat,ownLon,ownCog,ownSog,parseFloat(a.lat),parseFloat(a.lon),parseFloat(a.cog),parseFloat(a.sog));
+    const threat=getThreat(calc.cpa,calc.tcpa);
+    return {...a,...calc,threat};
+  });
+
+  // Sort
+  const order={danger:0,warning:1,caution:2,safe:3,past:4};
+  if(aisSort==='threat')processed.sort((a,b)=>(order[a.threat.level]||5)-(order[b.threat.level]||5)||a.tcpa-b.tcpa);
+  else if(aisSort==='dist')processed.sort((a,b)=>a.dist-b.dist);
+  else if(aisSort==='cpa')processed.sort((a,b)=>a.cpa-b.cpa);
+  else if(aisSort==='name')processed.sort((a,b)=>(a.name||'').localeCompare(b.name||''));
+
+  const dangerCount=processed.filter(a=>a.threat.level==='danger').length;
+  const warnCount=processed.filter(a=>a.threat.level==='warning').length;
+
+  document.getElementById('aisCount').textContent=processed.length;
+
+  // Alarm banner
+  const banner=document.getElementById('alarmBanner');
+  banner.classList.toggle('show',dangerCount>0);
+  if(dangerCount>0)document.getElementById('alarmText').textContent=`COLLISION WARNING — ${dangerCount} target${dangerCount>1?'s':''} with CPA < 0.5nm`;
+
+  // Header badges
+  const db=document.getElementById('dangerBadge');
+  db.style.display=dangerCount>0?'inline-block':'none';
+  db.textContent='⚠ '+dangerCount;
+  const wb=document.getElementById('warnBadge');
+  wb.style.display=warnCount>0?'inline-block':'none';
+  wb.textContent=warnCount;
+
+  // Update AIS tab label
+  const aisBtn=document.querySelector('[data-tab="ais"]');
+  aisBtn.textContent='🚢 AIS'+(dangerCount>0?` (${dangerCount}⚠)`:'');
+
+  // Threat badges
+  const badges=[];
+  if(dangerCount>0)badges.push(`<span class="badge" style="background:#ef444422;color:#ef4444">${dangerCount} danger</span>`);
+  if(warnCount>0)badges.push(`<span class="badge" style="background:#f59e0b22;color:#f59e0b">${warnCount} warn</span>`);
+  const cautionCount=processed.filter(a=>a.threat.level==='caution').length;
+  if(cautionCount>0)badges.push(`<span class="badge" style="background:#eab30822;color:#eab308">${cautionCount} caution</span>`);
+  document.getElementById('aisThreatBadges').innerHTML=badges.join('');
+
+  // Target list
+  let html='';
+  processed.forEach(a=>{
+    const expanded=aisExpanded===a.mmsi;
+    const shipTypeName=['','','','','','','','','','','','','','','','','','','','','Wingcraft','','','','','','','','','','Fishing','Towing','Towing','Dredging','Diving','Military','Sailing','Pleasure','','','Pilot','SAR','Tug','Port','Anti-pollution','Law','','','Medical','RR'][a.type]||'Vessel';
+    html+=`<div class="ais-card" style="background:${a.threat.bg};border-color:${a.threat.color}33">
+      <div class="ais-main" onclick="toggleAis(${a.mmsi})">
+        <div style="min-width:160px">
+          <div style="display:flex;align-items:center;gap:8px">
+            <span style="font-weight:700;font-size:15px">${a.name||'MMSI:'+a.mmsi}</span>
+            <span class="badge threat-badge" style="background:${a.threat.color}">${a.threat.label}</span>
+            <span class="badge" style="background:#334155;color:#94a3b8">Class ${a.classB?'B':'A'}</span>
+          </div>
+          <div style="color:#64748b;font-size:12px;margin-top:2px">MMSI: ${a.mmsi} &bull; ${shipTypeName}</div>
+        </div>
+        <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center">
+          <div style="text-align:center;min-width:60px">
+            <div style="font-size:10px;color:#64748b;font-weight:600">CPA</div>
+            <div style="font-size:20px;font-weight:800;font-family:monospace;color:${a.threat.color}">${a.cpa.toFixed(2)}<span style="font-size:11px;font-weight:400"> nm</span></div>
+          </div>
+          <div style="text-align:center;min-width:55px">
+            <div style="font-size:10px;color:#64748b;font-weight:600">TCPA</div>
+            <div style="font-size:20px;font-weight:800;font-family:monospace;color:${a.tcpa<0?'#64748b':a.threat.color}">${a.tcpa<0?'--':a.tcpa.toFixed(1)}<span style="font-size:11px;font-weight:400">${a.tcpa<0?'':' min'}</span></div>
+          </div>
+          <div style="width:1px;height:30px;background:#334155"></div>
+          <div style="text-align:center"><div style="font-size:10px;color:#64748b">DIST</div><div class="mono" style="font-size:14px;font-weight:700">${a.dist.toFixed(1)}<span style="font-size:10px;font-weight:400;color:#64748b">nm</span></div></div>
+          <div style="text-align:center"><div style="font-size:10px;color:#64748b">BRG</div><div class="mono" style="font-size:14px;font-weight:700">${a.bearing.toFixed(0)}<span style="font-size:10px;font-weight:400;color:#64748b">°</span></div></div>
+          <div style="text-align:center"><div style="font-size:10px;color:#64748b">SOG</div><div class="mono" style="font-size:14px;font-weight:700">${parseFloat(a.sog).toFixed(1)}<span style="font-size:10px;font-weight:400;color:#64748b">kn</span></div></div>
+          <span style="color:#475569;font-size:16px">${expanded?'&#x25B2;':'&#x25BC;'}</span>
+        </div>
+      </div>
+      ${expanded?`<div class="ais-detail show"><div class="grid">
+        <div class="box"><div class="box-label">Position</div>
+          <div class="mono" style="font-size:12px">${fmtLat(parseFloat(a.lat))}</div>
+          <div class="mono" style="font-size:12px">${fmtLon(parseFloat(a.lon))}</div></div>
+        <div class="box"><div class="box-label">Navigation</div>
+          <div style="font-size:12px">COG: <b>${parseFloat(a.cog).toFixed(1)}°</b></div>
+          <div style="font-size:12px">SOG: <b>${parseFloat(a.sog).toFixed(1)} kn</b></div></div>
+        <div class="box"><div class="box-label">Relative</div>
+          <div style="font-size:12px">Bearing: <b>${a.bearing.toFixed(1)}° T</b></div>
+          <div style="font-size:12px">Rel Bearing: <b>${a.relBearing.toFixed(1)}°</b></div>
+          <div style="font-size:12px">Closing: <b>${a.relSpeed.toFixed(1)} kn</b></div></div>
+        <div class="box" style="border-left:3px solid ${a.threat.color}"><div class="box-label">Closest Approach</div>
+          <div style="font-size:12px">CPA: <b style="color:${a.threat.color}">${a.cpa.toFixed(3)} nm</b></div>
+          <div style="font-size:12px">TCPA: <b style="color:${a.tcpa<0?'#64748b':a.threat.color}">${a.tcpa<0?'Diverging':a.tcpa.toFixed(1)+' min'}</b></div>
+          <div style="font-size:12px">Aspect: <b>${a.aspect} (${a.aspectAngle.toFixed(0)}°)</b></div></div>
+        <div class="box"><div class="box-label">Assessment</div>
+          <div style="font-size:14px;font-weight:700;color:${a.threat.color}">${a.threat.label}</div>
+          <div style="font-size:11px;color:#94a3b8;margin-top:4px">${
+            a.threat.level==='danger'?'Immediate risk — take action now':
+            a.threat.level==='warning'?'Close approach — monitor closely':
+            a.threat.level==='caution'?'Moderate risk — maintain watch':
+            a.threat.level==='past'?'Target is moving away':
+            'No collision risk at current courses'}</div></div>
+      </div></div>`:''}
+    </div>`;
+  });
+  document.getElementById('aisList').innerHTML=html||'<div style="color:#64748b;text-align:center;padding:40px">No AIS targets received yet</div>';
+}
+
+function toggleAis(mmsi){aisExpanded=aisExpanded===mmsi?null:mmsi;renderAis();}
+
+function renderEngine(){
+  const engines=navData.eng||[];
+  if(!engines.length){
+    document.getElementById('enginePanel').innerHTML='<div style="color:#64748b;text-align:center;padding:40px">No engine data received yet</div>';
+    return;
+  }
+  let html='';
+  engines.forEach(e=>{
+    const coolant=parseFloat(e.cool)||0;
+    const oil=parseFloat(e.oil)||0;
+    html+=`<div class="card-label" style="margin-bottom:10px">&#x2699;&#xFE0F; Engine #${e.id+1}</div>
+      <div class="grid grid-2" style="margin-bottom:16px">
+        ${gauge('rpm','RPM',e.rpm||0,'rpm',0,4000,'#f59e0b','&#x1F504;')}
+        ${gauge('cool','Coolant',coolant,'°C',0,120,coolant>100?'#ef4444':'#22c55e','&#x1F321;')}
+        ${gauge('oil','Oil',oil,'bar',0,6,oil<1?'#ef4444':'#22c55e','&#x1F6E2;')}
+        ${gauge('volt','Voltage',parseFloat(e.volt)||0,'V',10,16,parseFloat(e.volt)<12?'#ef4444':'#22c55e','&#x26A1;')}
+        ${gauge('fuel','Fuel',parseFloat(e.fuel)||0,'L/h',0,50,'#3b82f6','&#x26FD;')}
+      </div>`;
+  });
+  document.getElementById('enginePanel').innerHTML=html;
+}
+
+function renderPgnLog(){
+  const filter=document.getElementById('pgnFilter').value;
+  const search=document.getElementById('pgnSearch').value.toLowerCase();
+  const filtered=pgnLog.filter(e=>{
+    if(filter!=='all'&&e.cat!==filter)return false;
+    if(search&&!String(e.pgn).includes(search)&&!(e.name||'').toLowerCase().includes(search))return false;
+    return true;
+  });
+  document.getElementById('pgnMsgCount').textContent=filtered.length;
+  let html='';
+  filtered.slice(-100).forEach((e,i)=>{
+    const col=catColors[e.cat]||'#64748b';
+    html+=`<div class="pgn-row" style="background:${i%2===0?'transparent':'#0f172a22'}">
+      <span style="color:#475569">${e.ts||''}</span>
+      <span style="color:${col};font-weight:700">${e.pgn}</span>
+      <span style="color:#94a3b8">${e.src||''}</span>
+      <span style="color:#94a3b8">${e.pri||''}</span>
+      <span style="color:#94a3b8">${e.len||''}</span>
+      <span style="color:#cbd5e1">${e.data||''}</span>
+    </div>`;
+  });
+  document.getElementById('pgnRows').innerHTML=html;
+  if(!pgnPaused){const t=document.getElementById('pgnTable');t.scrollTop=t.scrollHeight;}
+}
+
+function renderStatus(){
+  const s=statusData;
+  document.getElementById('uptime').textContent=s.uptime||'--';
+  document.getElementById('statusCards').innerHTML=[
+    statCard('PGNs Received',(s.pgns||0).toLocaleString(),null,'#3b82f6'),
+    statCard('0183 Sent',(s.n0183||0).toLocaleString(),null,'#22c55e'),
+    statCard('TCP Clients',s.tcpCli||0,'Max: 4','#f59e0b'),
+    statCard('Uptime',s.uptime||'--',null,'#8b5cf6'),
+    statCard('Free Heap',s.heap?Math.round(s.heap/1024)+' KB':'--',null,'#06b6d4'),
+    statCard('AIS Targets',s.aisCount||0,null,'#f59e0b'),
+  ].join('');
+}
+
+// ===== SD files =====
+function fetchSdFiles(){
+  fetch('/api/sd/files').then(r=>r.json()).then(files=>{
+    document.getElementById('sdStatus').textContent='SD Mounted';
+    document.getElementById('sdStatus').style.color='#22c55e';
+    let html='';
+    files.forEach(f=>{
+      const sizeStr=f.size>1048576?(f.size/1048576).toFixed(1)+' MB':(f.size/1024).toFixed(0)+' KB';
+      html+=`<div class="sd-file ${f.active?'active-log':''}">
+        <div><div class="name">${f.name} ${f.active?'<span class="badge" style="background:#22c55e22;color:#22c55e">● REC</span>':''}</div></div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <span class="mono" style="color:#94a3b8;font-size:14px;font-weight:600">${sizeStr}</span>
+          <button onclick="location.href='/api/sd/download?file=${f.name}'" style="background:#3b82f6;border:none;border-radius:8px;padding:6px 14px;color:#fff;font-size:12px;font-weight:600;cursor:pointer">&#x2B07; Download</button>
+          ${!f.active?`<button onclick="deleteSdFile('${f.name}')" style="background:transparent;border:1px solid #ef4444;border-radius:8px;padding:6px 14px;color:#ef4444;font-size:12px;font-weight:600;cursor:pointer">&#x1F5D1;</button>`:''}
+        </div></div>`;
+    });
+    document.getElementById('sdFileList').innerHTML=html||'<div style="color:#64748b;text-align:center;padding:20px">No log files</div>';
+  }).catch(()=>{
+    document.getElementById('sdStatus').textContent='SD Not Available';
+    document.getElementById('sdStatus').style.color='#ef4444';
+  });
+}
+
+function deleteSdFile(name){
+  if(!confirm('Delete '+name+'?'))return;
+  fetch('/api/sd/delete?file='+name).then(()=>fetchSdFiles());
+}
+
+// ===== WebSocket =====
+let ws=null, wsRetry=0;
+
+function connectWs(){
+  const host=location.hostname||'192.168.4.1';
+  ws=new WebSocket('ws://'+host+'/ws');
+
+  ws.onopen=function(){
+    wsRetry=0;
+    document.getElementById('wsDot').className='status-dot green';
+    document.getElementById('wsStatus').textContent='Online';
+    document.getElementById('wsStatus').style.color='#22c55e';
+  };
+
+  ws.onclose=function(){
+    document.getElementById('wsDot').className='status-dot red';
+    document.getElementById('wsStatus').textContent='Reconnecting...';
+    document.getElementById('wsStatus').style.color='#ef4444';
+    wsRetry++;
+    setTimeout(connectWs, Math.min(wsRetry*1000, 5000));
+  };
+
+  ws.onerror=function(){ws.close();};
+
+  ws.onmessage=function(evt){
+    try{
+      const msg=JSON.parse(evt.data);
+      if(msg.type==='nav'){
+        navData=msg;
+        if(currentTab==='instruments')renderInstruments();
+        if(currentTab==='engine')renderEngine();
+        if(currentTab==='ais')renderAis();
+      } else if(msg.type==='ais'){
+        aisTargets=msg.targets||[];
+        if(currentTab==='ais')renderAis();
+      } else if(msg.type==='status'){
+        statusData=msg;
+        if(currentTab==='status')renderStatus();
+        document.getElementById('uptime').textContent=msg.uptime||'--';
+      } else if(msg.type==='pgn'){
+        if(!pgnPaused){
+          const info=pgnInfo[msg.pgn]||{name:'Unknown',cat:'sys'};
+          pgnLog.push({ts:new Date().toISOString().substr(11,12),pgn:msg.pgn,src:msg.src,pri:msg.pri||'',len:msg.len||'',data:msg.data||'',cat:info.cat,name:info.name});
+          if(pgnLog.length>500)pgnLog=pgnLog.slice(-300);
+          if(currentTab==='pgn')renderPgnLog();
+        }
+      } else if(msg.type==='nmea'){
+        nmeaLog.push(msg.sentence);
+        if(nmeaLog.length>100)nmeaLog=nmeaLog.slice(-80);
+        if(currentTab==='log')renderNmeaLog();
+      }
+    }catch(e){}
+  };
+}
+
+function renderNmeaLog(){
+  let html='';
+  nmeaLog.forEach((line,i)=>{
+    const color=line.startsWith('!AI')?'#f59e0b':line.startsWith('$GP')?'#22c55e':
+      line.startsWith('$SD')?'#06b6d4':line.startsWith('$WI')?'#a78bfa':
+      line.startsWith('$ER')?'#fb923c':line.startsWith('$HC')?'#8b5cf6':'#94a3b8';
+    const op=i<nmeaLog.length-5?0.6:1;
+    html+=`<div style="color:${color};opacity:${op}"><span style="color:#334155;margin-right:8px">${String(i+1).padStart(3,'0')}</span>${line}</div>`;
+  });
+  document.getElementById('nmeaLog').innerHTML=html;
+  const el=document.getElementById('nmeaLog');
+  el.scrollTop=el.scrollHeight;
+}
+
+// PGN filter events
+document.getElementById('pgnSearch').addEventListener('input',renderPgnLog);
+document.getElementById('pgnFilter').addEventListener('change',renderPgnLog);
+
+// Start
+connectWs();
+renderInstruments();
+renderStatus();
+</script>
+</body>
+</html>
