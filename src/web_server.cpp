@@ -5,6 +5,7 @@
 #include <ESPAsyncWebServer.h>
 #include <ArduinoJson.h>
 #include <LittleFS.h>
+#include <SD.h>
 
 static AsyncWebServer server(80);
 static AsyncWebSocket ws("/ws");

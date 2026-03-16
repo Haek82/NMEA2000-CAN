@@ -24,7 +24,6 @@ static const unsigned long rxPGNs[] PROGMEM = {
     129039L, // AIS Class B Position Report
     129794L, // AIS Class A Static Data
     129809L, // AIS Class B Static Data Part A
-    129810L, // AIS Class B Static Data Part B
     126992L, // System Time
     127508L, // Battery Status
     0
@@ -143,9 +142,6 @@ static void handleN2kMsg(const tN2kMsg& msg) {
             unsigned char SID;
             double waterTemp, outsideAmbient, pressure;
             if (msg.PGN == 130310L) {
-                tN2kTempSource tempSrc;
-                tN2kPressureSource presSrc;
-                // ParseN2kPGN130310 not always available; use generic
                 if (ParseN2kOutsideEnvironmentalParameters(msg, SID, waterTemp, outsideAmbient, pressure)) {
                     if (!N2kIsNA(waterTemp)) {
                         dataStore.water.temp = KelvinToC(waterTemp);
@@ -157,7 +153,8 @@ static void handleN2kMsg(const tN2kMsg& msg) {
         }
         case 127488L: { // Engine Rapid
             unsigned char instance;
-            double rpm, boost, tilt;
+            double rpm, boost;
+            int8_t tilt;
             if (ParseN2kEngineParamRapid(msg, instance, rpm, boost, tilt)) {
                 if (instance < MAX_ENGINES) {
                     dataStore.engines[instance].active = true;
@@ -192,14 +189,15 @@ static void handleN2kMsg(const tN2kMsg& msg) {
             uint8_t msgType;
             tN2kAISRepeat repeat;
             uint32_t mmsi;
-            double lat, lon, accuracy;
-            bool raim;
+            double lat, lon;
+            bool accuracy, raim;
             uint8_t sec;
-            double cog, sog, heading;
-            double rateOfTurn;
+            double cog, sog, heading, rateOfTurn;
             tN2kAISNavStatus navStatus;
+            tN2kAISTransceiverInformation aisInfo;
+            uint8_t SID;
             if (ParseN2kPGN129038(msg, msgType, repeat, mmsi, lat, lon,
-                    accuracy, raim, sec, cog, sog, heading, rateOfTurn, navStatus)) {
+                    accuracy, raim, sec, cog, sog, heading, rateOfTurn, navStatus, aisInfo, SID)) {
                 int idx = dataStore.findAisSlot(mmsi);
                 AisTarget& t = dataStore.aisTargets[idx];
                 t.active = true;
@@ -219,17 +217,19 @@ static void handleN2kMsg(const tN2kMsg& msg) {
             uint8_t msgType;
             tN2kAISRepeat repeat;
             uint32_t mmsi;
-            double lat, lon, accuracy;
-            bool raim;
+            double lat, lon;
+            bool accuracy, raim;
             uint8_t sec;
             double cog, sog, heading;
+            tN2kAISTransceiverInformation aisInfo;
             tN2kAISUnit unit;
-            bool display, dsc, band, msg22, assigned;
+            bool display, dsc, band, msg22;
             tN2kAISMode mode;
             bool state;
+            uint8_t SID;
             if (ParseN2kPGN129039(msg, msgType, repeat, mmsi, lat, lon,
-                    accuracy, raim, sec, cog, sog, heading, unit, display,
-                    dsc, band, msg22, assigned, mode, state)) {
+                    accuracy, raim, sec, cog, sog, aisInfo, heading, unit, display,
+                    dsc, band, msg22, mode, state, SID)) {
                 int idx = dataStore.findAisSlot(mmsi);
                 AisTarget& t = dataStore.aisTargets[idx];
                 t.active = true;
@@ -247,8 +247,7 @@ static void handleN2kMsg(const tN2kMsg& msg) {
         case 129794L: { // AIS Class A Static Data
             uint8_t msgType;
             tN2kAISRepeat repeat;
-            uint32_t mmsi;
-            uint32_t imo;
+            uint32_t mmsi, imo;
             char callsign[8];
             char name[21];
             uint8_t vesselType;
@@ -259,11 +258,12 @@ static void handleN2kMsg(const tN2kMsg& msg) {
             tN2kAISVersion aisVersion;
             tN2kGNSStype gnssType;
             tN2kAISDTE dte;
-            tN2kAISTransceiverInformation info;
+            tN2kAISTransceiverInformation aisInfo;
+            uint8_t SID;
             if (ParseN2kPGN129794(msg, msgType, repeat, mmsi, imo,
-                    callsign, name, vesselType, length, beam,
+                    callsign, sizeof(callsign), name, sizeof(name), vesselType, length, beam,
                     posRefStbd, posRefBow, etaDate, etaTime, draught,
-                    dest, aisVersion, gnssType, dte, info)) {
+                    dest, sizeof(dest), aisVersion, gnssType, dte, aisInfo, SID)) {
                 int idx = dataStore.findAisSlot(mmsi);
                 AisTarget& t = dataStore.aisTargets[idx];
                 t.mmsi = mmsi;
@@ -273,18 +273,16 @@ static void handleN2kMsg(const tN2kMsg& msg) {
             }
             break;
         }
-        case 129809L: // AIS Class B Static Data Part A
-        case 129810L: { // AIS Class B Static Data Part B
-            // Simplified: extract name from part A
-            if (msg.PGN == 129809L) {
-                uint8_t msgType;
-                tN2kAISRepeat repeat;
-                uint32_t mmsi;
-                char name[21];
-                if (ParseN2kPGN129809(msg, msgType, repeat, mmsi, name)) {
-                    int idx = dataStore.findAisSlot(mmsi);
-                    strncpy(dataStore.aisTargets[idx].name, name, sizeof(dataStore.aisTargets[idx].name) - 1);
-                }
+        case 129809L: { // AIS Class B Static Data Part A
+            uint8_t msgType;
+            tN2kAISRepeat repeat;
+            uint32_t mmsi;
+            char name[21];
+            tN2kAISTransceiverInformation aisInfo;
+            uint8_t SID;
+            if (ParseN2kPGN129809(msg, msgType, repeat, mmsi, name, sizeof(name), aisInfo, SID)) {
+                int idx = dataStore.findAisSlot(mmsi);
+                strncpy(dataStore.aisTargets[idx].name, name, sizeof(dataStore.aisTargets[idx].name) - 1);
             }
             break;
         }
@@ -292,7 +290,7 @@ static void handleN2kMsg(const tN2kMsg& msg) {
             unsigned char instance;
             double voltage, current, temperature;
             unsigned char SID;
-            if (ParseN2kBattery(msg, instance, voltage, current, temperature, SID)) {
+            if (ParseN2kDCBatStatus(msg, instance, voltage, current, temperature, SID)) {
                 // Map battery to engine 0 voltage if no engine data
                 if (instance == 0 && !N2kIsNA(voltage)) {
                     if (!dataStore.engines[0].active) {

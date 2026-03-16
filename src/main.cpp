@@ -17,21 +17,37 @@ static const int PIN_LED    = 4;    // WS2812 RGB LED
 
 DataStore dataStore;
 
-// Simple LED status using WS2812 (single pixel via RMT)
+// WS2812 LED driver using ESP32 RMT peripheral
 #include <driver/rmt.h>
 
+static const rmt_channel_t LED_RMT_CH = RMT_CHANNEL_0;
+static bool ledInitialized = false;
+
+static void ledInit() {
+    if (ledInitialized) return;
+    rmt_config_t config = RMT_DEFAULT_CONFIG_TX((gpio_num_t)PIN_LED, LED_RMT_CH);
+    config.clk_div = 2;  // 40 MHz tick (25 ns per tick)
+    rmt_config(&config);
+    rmt_driver_install(LED_RMT_CH, 0, 0);
+    ledInitialized = true;
+}
+
 static void setLedColor(uint8_t r, uint8_t g, uint8_t b) {
-    // Simple NeoPixel bit-bang for single LED status
-    // For production, use Adafruit_NeoPixel library
-    // Here we use a simplified approach
-    static bool initialized = false;
-    if (!initialized) {
-        pinMode(PIN_LED, OUTPUT);
-        initialized = true;
+    ledInit();
+    // WS2812 bit timing at 40 MHz (25 ns/tick):
+    // T0H=400ns(16), T0L=850ns(34), T1H=800ns(32), T1L=450ns(18)
+    rmt_item32_t items[24];
+    uint32_t grb = ((uint32_t)g << 16) | ((uint32_t)r << 8) | b;
+    for (int i = 0; i < 24; i++) {
+        if (grb & (1 << (23 - i))) {
+            items[i].duration0 = 32; items[i].level0 = 1;
+            items[i].duration1 = 18; items[i].level1 = 0;
+        } else {
+            items[i].duration0 = 16; items[i].level0 = 1;
+            items[i].duration1 = 34; items[i].level1 = 0;
+        }
     }
-    // WS2812 requires precise timing; for a basic indicator,
-    // we'll just use the pin as a digital output (on/off)
-    digitalWrite(PIN_LED, (r > 0 || g > 0 || b > 0) ? HIGH : LOW);
+    rmt_write_items(LED_RMT_CH, items, 24, true);
 }
 
 void setup() {
