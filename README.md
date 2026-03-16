@@ -145,7 +145,7 @@ Any app that accepts NMEA 0183 over TCP or UDP will work:
 The dashboard runs in any modern browser and receives live data via WebSocket. All seven tabs mirror the original design mockup.
 
 ### Instruments
-GPS position with fix quality, COG, SOG, STW, heading, depth, apparent/true wind, and water temperature. All values update at 4 Hz.
+GPS position with fix quality, COG, SOG, STW, heading, depth, apparent wind (AWS/AWA), true wind (TWS/TWA), and water temperature. All values update at 4 Hz.
 
 ### AIS
 Full AIS target list with CPA/TCPA collision assessment. Targets are color-coded by threat level:
@@ -344,7 +344,7 @@ Files can be downloaded from the SD Log tab in the web dashboard or by removing 
 
 | Library | Version | Purpose |
 |---------|---------|---------|
-| [NMEA2000](https://github.com/ttlappalainen/NMEA2000) | ^4.22.0 | NMEA 2000 protocol stack |
+| [NMEA2000](https://github.com/ttlappalainen/NMEA2000) | latest | NMEA 2000 protocol stack |
 | [NMEA2000_esp32](https://github.com/ttlappalainen/NMEA2000_esp32) | ^1.0.3 | ESP32 CAN driver |
 | [NMEA0183](https://github.com/ttlappalainen/NMEA0183) | ^1.10.1 | 0183 sentence formatting |
 | [ESPAsyncWebServer](https://github.com/mathieucarbou/ESPAsyncWebServer) | ^3.6.0 | HTTP + WebSocket server |
@@ -355,3 +355,7 @@ Files can be downloaded from the SD Log tab in the web dashboard or by removing 
 This project is provided as-is for personal and non-commercial marine use. NMEA 2000 is a trademark of the National Marine Electronics Association.
 
 > **Disclaimer:** This device is an aid to navigation only. It does not replace proper lookout, seamanship, or compliance with COLREGS. CPA/TCPA calculations assume constant course and speed. Always maintain situational awareness.
+
+## Related
+
+- [NMEA2000 Auxiliary Display](https://github.com/Haek82/NMEA2000-Display) — T-Display-S3 Touch wireless cockpit display that connects to this gateway
